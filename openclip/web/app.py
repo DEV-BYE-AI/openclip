@@ -705,11 +705,9 @@ def create_app(out_root: Path = Path("output"), settings: Settings | None = None
         """Aperçu des vidéos tendance qu'une recherche trouverait maintenant."""
         cfg = in_profile(profile, automation.load_settings)
         try:
-            videos = automation.search_videos(query, cfg["search_period"])
+            return automation.find_fresh(query, cfg, set(), 10)
         except Exception as exc:
             raise HTTPException(400, f"recherche impossible : {exc}")
-        return automation.pick_trending(videos, set(), int(cfg["search_min_views"]),
-                                        float(cfg["max_video_minutes"]), 10, cfg.get("languages"))
 
     @app.post("/api/automation/publish-next")
     def automation_publish_next(profile: str = "main"):

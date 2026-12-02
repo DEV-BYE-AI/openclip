@@ -139,3 +139,49 @@ def test_pick_trending_skips_foreign():
     got = pick_trending(vids, set(), 1000, 90, 5, ["fr", "en"])
     assert [v["id"] for v in got] == ["b" * 11]
     assert len(pick_trending(vids, set(), 1000, 90, 5, [])) == 2
+
+
+def test_titles_never_garbled():
+    from openclip.analyzer import analyze
+    from openclip.transcribe import Segment, Word
+    lines = ["euh alors vous de tout fou de royer", "fruits mrets et de la",
+             "Personne ne savait que cette voiture était cachée dans la ville",
+             "et donc il a dit que", "Le secret de la mission finale est vraiment incroyable",
+             "so like you know the thing"] * 12
+    segs, t = [], 30.0
+    for text in lines:
+        words, w0 = [], t
+        for w in text.split():
+            words.append(Word(w0, w0 + 0.35, w)); w0 += 0.4
+        segs.append(Segment(t, w0, text, words)); t = w0 + 0.2
+    clips = analyze(segs, num_clips=3, min_s=20, max_s=35, title="GTA 6 : tout ce que vous avez raté")
+    assert clips
+    titles = [c.title for c in clips]
+    assert len(set(titles)) == len(titles)
+    for c in clips:
+        assert c.title.startswith("GTA 6")
+        assert "royer" not in c.title and "mrets" not in c.title and "royer" not in c.hook
+        assert "mrets" not in c.description
+
+
+def test_trim_filler_start():
+    from openclip.analyzer import trim_filler_start
+    from openclip.transcribe import Segment, Word
+    seg = Segment(10.0, 13.0, "euh alors le secret", [Word(10.0, 10.3, "euh"), Word(10.4, 10.8, "alors"),
+                                                       Word(11.0, 11.4, "le"), Word(11.5, 12.0, "secret")])
+    assert abs(trim_filler_start(seg, 10.0) - 10.95) < 1e-6
+
+
+def test_find_fresh_falls_back_to_week(monkeypatch):
+    from openclip import automation
+    calls = []
+
+    def fake(query, period="week", limit=30):
+        calls.append(period)
+        if period == "today":
+            return [{"id": "t" * 11, "title": "GTA 6 news", "duration": 600, "views": 3000}]
+        return [{"id": "w" * 11, "title": "GTA 6 recap", "duration": 600, "views": 90000}]
+    monkeypatch.setattr(automation, "search_videos", fake)
+    cfg = {**automation.DEFAULTS, "search_min_views": 10000}
+    got = automation.find_fresh("gta 6", cfg, set(), 2)
+    assert [v["id"] for v in got] == ["t" * 11, "w" * 11] and calls == ["today", "week"]

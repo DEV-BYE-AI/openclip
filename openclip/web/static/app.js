@@ -67,6 +67,7 @@ const STYLE_DEMOS = {
   minimal: `<div class="demo demo-minimal">Ça a <b>tout</b> changé</div>`,
 };
 const PRESET_INFO = {
+  viral: ["20–35 s", "Viral"],
   shorts: ["30–60 s", "Shorts"],
   rewards: ["62–95 s", "TikTok Rewards"],
   long: ["90–170 s", "Histoire"],
@@ -654,7 +655,7 @@ async function renderAuto() {
         <div class="preview" data-for="${esc(q.query)}"></div>
       </div>`).join("") : `<div class="empty">Aucune recherche. Ajoute par exemple « GTA 6 ».</div>`}</div>
     <div class="launcher" style="margin:12px 0 0;max-width:none"><div class="options">
-      <div><div class="opt-label">Vidéos publiées</div>${chips("search_period", [["today", "Aujourd'hui"], ["week", "Cette semaine"], ["month", "Ce mois"]], a.search_period)}</div>
+      <div><div class="opt-label">Vidéos publiées</div>${chips("search_period", [["fresh", "Les plus fraîches", "24 h, sinon semaine"], ["today", "Aujourd'hui"], ["week", "Cette semaine"], ["month", "Ce mois"]], a.search_period)}</div>
       <div><div class="opt-label">Vues minimum</div>${chips("search_min_views", [[1000, "1 k"], [10000, "10 k"], [50000, "50 k"], [200000, "200 k"]], a.search_min_views)}</div>
       <div><div class="opt-label">Nouvelles vidéos par jour (max)</div>${chips("max_new_videos_per_day", [[1, "1 (la meilleure)"], [2, "2"], [4, "4"], [8, "8"]], a.max_new_videos_per_day)}</div>
     </div>

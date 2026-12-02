@@ -100,6 +100,7 @@ def ensure_dirs() -> None:
 # - TikTok Creator Rewards ne rémunère que les vidéos de plus d'1 minute ;
 # - YouTube Shorts partage les revenus publicitaires sur les Shorts (jusqu'à 3 min).
 PRESETS: dict[str, tuple[float, float]] = {
+    "viral": (20, 35),      # très court : regardé jusqu'au bout plus souvent (meilleure portée TikTok)
     "shorts": (30, 60),     # format court classique, meilleure rétention
     "rewards": (62, 95),    # éligible TikTok Creator Rewards (> 1 min)
     "long": (90, 170),      # histoires complètes, Shorts jusqu'à 3 min

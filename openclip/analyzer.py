@@ -321,6 +321,130 @@ def foreign_title(title: str, languages: list[str]) -> bool:
     return False
 
 
+# --------------------------------------------------------------------------- titres et accroches
+
+FILLERS = set("""euh heu bah ben bon alors donc voilà ouais okay ok so um uh yeah well like okay alright
+right hmm mais et and but genre enfin bref du coup""".split())
+
+# accroches de secours, quand aucune phrase du passage n'est assez propre pour être affichée
+HOOK_TEMPLATES = {
+    "fr": ["Personne ne s'attendait à ça", "Regarde bien ce qui se passe", "Ce moment est complètement fou",
+           "Il fallait le voir pour le croire", "Attends la fin", "Le détail que tout le monde a raté"],
+    "en": ["Nobody expected this", "Watch what happens next", "This moment is insane",
+           "You have to see this", "Wait for the end", "The detail everyone missed"],
+}
+TITLE_TEMPLATES = {
+    "fr": ["{t} : personne ne s'attendait à ça", "{t} : ce moment est fou", "{t} : regarde bien ce détail",
+           "{t} : il fallait le voir pour le croire", "{t} : la réaction est incroyable", "{t} : ça part trop loin"],
+    "en": ["{t}: nobody expected this", "{t}: this moment is insane", "{t}: look at this detail",
+           "{t}: you have to see this", "{t}: the reaction is crazy", "{t}: this went too far"],
+}
+
+
+def topic_name(title: str) -> str:
+    """Sujet lisible de la vidéo pour les titres : « GTA 6 », « Minecraft », « Squeezie »…"""
+    if not title:
+        return ""
+    t = _normalize(title)
+    m = re.search(r"\b([A-Z][A-Za-z]{1,12})[\s-]?(\d{1,2}|VI{0,3}|IV|IX|I{2,3})\b", t)
+    if m and m.group(1).lower() not in STOP | {"top", "part", "partie", "episode", "épisode", "day", "jour",
+                                                "season", "saison", "chapter", "chapitre", "vol", "ep"}:
+        num = ROMAN.get(m.group(2).lower(), m.group(2))
+        return f"{m.group(1)} {num}"
+    for w in re.findall(r"[\w'’-]+", t):
+        if w[:1].isupper() and _good_word(w) and _looks_like_word(_tag(w)) and len(w) >= 4:
+            return w if not w.isupper() or len(w) <= 5 else w.capitalize()
+    return ""
+
+
+def clean_line(text: str) -> bool:
+    """La phrase peut-elle s'afficher telle quelle (titre, accroche) ? Écarte les bouts de phrase
+    de transcription : trop courts, qui commencent par « et / mais / il », charabia, mots répétés."""
+    t = text.strip().rstrip(".…,;")
+    words = t.split()
+    if not 4 <= len(words) <= 14:
+        return False
+    if BAD_START.match(t) or VAGUE_START.match(t):
+        return False
+    toks = _tokens(t)
+    if not toks or any(a == b for a, b in zip(toks, toks[1:])):
+        return False
+    content = [w for w in toks if w not in STOP and w not in FILLERS and len(w) >= 3]
+    if not (len(content) >= 3 or (len(content) == 2 and len(content) / len(toks) >= 0.4)):
+        return False
+    if any(len(w) >= 5 and not _looks_like_word(_tag(w)) for w in toks):
+        return False
+    short = sum(len(w) <= 2 for w in toks)
+    if short / len(toks) > 0.5:
+        return False
+    last = toks[-1]  # une phrase qui finit par « de », « the »… est coupée
+    return last not in STOP or t.endswith("?") or last in {"ça", "this", "that", "it"}
+
+
+def _pick(options: list[str], seed: int, taken: set[str]) -> str:
+    for k in range(len(options)):
+        o = options[(seed + k) % len(options)]
+        if o not in taken:
+            return o
+    return options[seed % len(options)]
+
+
+def polish_texts(window, subject: str, lang: str, seed: int, taken: set[str]) -> tuple[str, str]:
+    """Titre et accroche à l'écran d'un clip.
+
+    - accroche : la phrase la plus percutante du début du passage si elle est propre et courte ;
+      sinon une accroche type « Personne ne s'attendait à ça 😳 » (jamais un bout de phrase cassé) ;
+    - titre : le sujet de la vidéo + une phrase propre (« GTA 6 : il trouve la voiture cachée »),
+      ce qui rend le titre précis et compréhensible même sans le son.
+    Chaque clip d'une même vidéo reçoit un titre différent (`taken`)."""
+    lang = lang if lang in HOOK_TEMPLATES else "en"
+    lines = [f for f in window if clean_line(f.seg.text)]
+    opening = [f for f in lines if f.seg.start < window[0].seg.start + 8]
+    best_open = max(opening, key=lambda f: f.hook, default=None)
+    if best_open is not None and best_open.hook >= 2 and len(best_open.seg.text.split()) <= 9:
+        hook = best_open.seg.text.strip().rstrip(".")
+    else:
+        hook = _pick(HOOK_TEMPLATES[lang], seed, set())
+    low = hook.lower()
+    if hook.endswith("?"):
+        emoji = EMOJI["question"]
+    elif re.search(r"argent|euro|million|riche|money|dollar|rich", low):
+        emoji = EMOJI["money"]
+    elif any(w in EMOTION for w in _tokens(low)) or hook in HOOK_TEMPLATES[lang][:3]:
+        emoji = EMOJI["shock"]
+    else:
+        emoji = EMOJI["default"]
+    hook = f"{hook[:1].upper()}{hook[1:]} {emoji}"
+
+    title = ""
+    for f in sorted(lines, key=lambda f: -f.hook):
+        phrase = shorten(f.seg.text.strip().rstrip("."), 10)
+        if phrase.lower().rstrip("…") in hook.lower():
+            continue  # le titre ne répète pas l'accroche
+        phrase = phrase[:1].upper() + phrase[1:]
+        cand = f"{subject} : {phrase}" if subject and subject.lower() not in phrase.lower() else phrase
+        if cand not in taken:
+            title = cand
+            break
+    if not title:
+        if subject:
+            title = _pick([t.format(t=subject) for t in TITLE_TEMPLATES[lang]], seed, taken)
+        else:
+            title = _pick([t.split(":", 1)[1].strip().capitalize() for t in TITLE_TEMPLATES[lang]], seed, taken)
+    taken.add(title)
+    return title[:100], hook
+
+
+def trim_filler_start(seg, start: float) -> float:
+    """Démarre le clip sur le premier vrai mot : « euh, alors, donc, so, um… » sont coupés."""
+    words = getattr(seg, "words", None) or []
+    for w in words[:4]:
+        if _tokens(w.text) and all(t in FILLERS for t in _tokens(w.text)):
+            continue
+        return max(start, w.start - 0.05) if w.start - start < 2.5 else start
+    return start
+
+
 def hook_strength(text: str) -> float:
     t = text.strip()
     score = sum(w for rx, w in HOOK_RE if rx.search(t))
@@ -458,12 +582,21 @@ def analyze(segments: list[Segment], *, num_clips: int, min_s: float, max_s: flo
     picked = sorted(select_best(candidates, num_clips), key=lambda c: -c["score"])
     topic = topic_tags(title, spoken=spoken_tags(" ".join(s.text for s in segs)))
     used: Counter = Counter()
-    for c in picked:
+    subject = topic_name(title)
+    used_titles: set[str] = set()
+    for n, c in enumerate(picked):
         c["hashtags"] = clip_hashtags(c.pop("_text"), c.pop("_ranked"), topic, used)
         used.update(c["hashtags"])
+        win = c.pop("_win")
+        c["start"] = trim_filler_start(win[0].seg, c["start"])
+        c["title"], c["hook"] = polish_texts(win, subject, lang, n, used_titles)
+        opener = next((f.seg.text.strip() for f in win if clean_line(f.seg.text)), "")
+        cta = "Tu en penses quoi ? 👇" if lang == "fr" else "What do you think? 👇"
+        c["description"] = f"{shorten(opener, 18) if opener else c['title']} {cta}"
     for c in candidates:  # libère la mémoire des autres candidats
         c.pop("_text", None)
         c.pop("_ranked", None)
+        c.pop("_win", None)
     return [Highlight(**c) for c in picked]
 
 
@@ -612,4 +745,5 @@ def _score_window(window: list[_SegFeat], start: float, end: float, idf: dict, v
         "reason": reason,
         "_text": " ".join(f.seg.text for f in window),
         "_ranked": [w for w, _ in ranked[:25]],
+        "_win": window,
     }

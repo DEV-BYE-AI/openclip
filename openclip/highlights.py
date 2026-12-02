@@ -189,6 +189,8 @@ def snap(h: Highlight, segments: list[Segment], min_s: float, max_s: float) -> H
     starts = [s.start for s in segments]
     ends = [s.end for s in segments]
     start = min(starts, key=lambda t: abs(t - h.start))
+    if 0 < h.start - start < 2.6:  # début volontairement décalé (« euh, alors… » coupés) : on le garde
+        start = h.start
     end_ok = [e for e in ends if min_s <= e - start <= max_s]
     if end_ok:
         end = min(end_ok, key=lambda t: abs(t - h.end))

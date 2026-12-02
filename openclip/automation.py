@@ -29,7 +29,7 @@ DEFAULTS = {
     "channels": [],          # [{url, channel_id, name, added_at, seen: [video_id]}]
     "clips_per_video": 3,
     "min_score": 55,
-    "preset": "shorts",
+    "preset": "viral",
     "caption_style": "pop",
     "crop_mode": "face",
     "targets": ["tiktok", "youtube"],
@@ -38,7 +38,7 @@ DEFAULTS = {
     "max_video_minutes": 90,
     # recherches de tendances : [{query, added_at, seen: [video_id]}]
     "searches": [],
-    "search_period": "week",      # today | week | month : vidéos publiées sur cette période
+    "search_period": "fresh",     # fresh (24 h puis semaine) | today | week | month
     "search_min_views": 10000,
     "max_new_videos_per_day": 4,  # limite la charge du serveur (chaque vidéo = plusieurs minutes)
     "upload_post_user": "",       # profil Upload-Post de ce compte (si publication via Upload-Post)
@@ -340,6 +340,25 @@ def pick_trending(videos: list[dict], seen: set, min_views: int, max_minutes: fl
     return sorted(ok, key=lambda v: -v["views"])[:count]
 
 
+def find_fresh(query: str, cfg: dict, seen: set, count: int) -> list[dict]:
+    """Vidéos à clipper pour une recherche.
+
+    En mode « fresh » : d'abord les vidéos des dernières 24 h (avant que d'autres clippeurs
+    s'en emparent ; le seuil de vues est alors divisé par 5, une vidéo du jour en a moins),
+    puis, s'il n'y en a pas assez, celles de la semaine."""
+    period = cfg.get("search_period") or "fresh"
+    min_views = int(cfg["search_min_views"])
+    args = (seen, float(cfg["max_video_minutes"]))
+    langs = cfg.get("languages")
+    if period != "fresh":
+        return pick_trending(search_videos(query, period), seen, min_views, args[1], count, langs)
+    picks = pick_trending(search_videos(query, "today"), seen, max(1000, min_views // 5), args[1], count, langs)
+    if len(picks) < count:
+        taken = seen | {v["id"] for v in picks}
+        picks += pick_trending(search_videos(query, "week"), taken, min_views, args[1], count - len(picks), langs)
+    return picks
+
+
 # --------------------------------------------------------------------------- file d'attente
 
 def enqueue_project(project_dir: Path, min_score: float, priority: bool = False) -> int:
@@ -533,17 +552,15 @@ class Scheduler:
             budget = self._budget_left(cfg)
             if budget <= 0:
                 break
-            try:
-                videos = search_videos(item["query"], cfg["search_period"])
-            except Exception as exc:
-                log.warning("recherche « %s » impossible : %s", item["query"], exc)
-                continue
             seen = set(item.get("seen", []))
             for ch in cfg["channels"]:
                 seen |= set(ch.get("seen", []))
-            for video in pick_trending(videos, seen, int(cfg["search_min_views"]),
-                                       float(cfg["max_video_minutes"]), min(budget, 2),
-                                       cfg.get("languages")):
+            try:
+                picks = find_fresh(item["query"], cfg, seen, min(budget, 2))
+            except Exception as exc:
+                log.warning("recherche « %s » impossible : %s", item["query"], exc)
+                continue
+            for video in picks:
                 self._remember_search(item["query"], video["id"])
                 self._submit(video["url"], cfg)
                 found += 1
