@@ -71,6 +71,26 @@ def _captions_language_ok(captions: Path, src, settings: Settings, progress: Pro
     return ok
 
 
+class WrongLanguage(RuntimeError):
+    """Vidéo trouvée par le mode auto, mais parlée dans une langue non choisie pour le compte."""
+
+
+def _check_spoken_language(src, settings: Settings, progress: Progress) -> None:
+    allowed = {l.lower()[:2] for l in settings.clip.allowed_languages}
+    progress("transcribe", 0.1, "Vérification de la langue parlée")
+    try:
+        from .transcribe import detect_spoken_language
+        spoken, prob = detect_spoken_language(src.path, src.duration, "base", settings.whisper_device)
+    except Exception as exc:  # la vérification ne doit pas bloquer le montage
+        log.warning("détection de langue impossible (%s)", exc)
+        return
+    if spoken and prob >= 0.5 and spoken not in allowed:
+        src.path.unlink(missing_ok=True)  # inutile de garder la vidéo
+        raise WrongLanguage(f"vidéo en « {spoken} » ignorée (langues du compte : {', '.join(sorted(allowed))})")
+    if spoken in allowed and not settings.clip.language:
+        settings.clip.language = spoken  # transcription plus fiable et plus rapide
+
+
 def make_clips(url: str, settings: Settings, out_root: Path, progress: Progress = _noop,
                local_file: Path | None = None, local_title: str = "") -> Path:
     cs = settings.clip
@@ -81,6 +101,8 @@ def make_clips(url: str, settings: Settings, out_root: Path, progress: Progress 
     else:
         progress("download", 0.02, "Téléchargement de la vidéo")
         src = safe_download(url, work)
+    if cs.allowed_languages and not local_file:
+        _check_spoken_language(src, settings, progress)
     out_dir = out_root / src.video_id
     out_dir.mkdir(parents=True, exist_ok=True)
 

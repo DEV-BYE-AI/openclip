@@ -40,6 +40,7 @@ class JobIn(BaseModel):
     subtitles: bool = True
     auto_publish: list[str] = []
     max_video_minutes: float | None = None
+    allowed_languages: list[str] = []
 
 
 class ClipPatch(BaseModel):
@@ -165,6 +166,7 @@ def create_app(out_root: Path = Path("output"), settings: Settings | None = None
             num_clips=body.num_clips, crop_mode=body.crop_mode, subtitles=body.subtitles,
             language=body.language or None, caption_style=body.caption_style,
             jump_cuts=body.jump_cuts, progress_bar=body.progress_bar,
+            allowed_languages=tuple(body.allowed_languages),
         )
         out = None
         try:
@@ -707,7 +709,7 @@ def create_app(out_root: Path = Path("output"), settings: Settings | None = None
         except Exception as exc:
             raise HTTPException(400, f"recherche impossible : {exc}")
         return automation.pick_trending(videos, set(), int(cfg["search_min_views"]),
-                                        float(cfg["max_video_minutes"]), 10)
+                                        float(cfg["max_video_minutes"]), 10, cfg.get("languages"))
 
     @app.post("/api/automation/publish-next")
     def automation_publish_next(profile: str = "main"):

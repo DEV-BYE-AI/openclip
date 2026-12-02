@@ -118,3 +118,24 @@ def test_hashtags_skip_gibberish_and_filler():
     # mot du titre jamais prononcé (pseudo, code) : écarté ; « nom + numéro » toujours gardé
     sp = spoken_tags("rockstar did it again in vice city")
     assert topic_tags("GTA 6 oielbmyrarq ROCKSTAR", spoken=sp) == ["gta6", "rockstar"]
+
+
+def test_foreign_title_filter():
+    from openclip.analyzer import foreign_title
+    langs = ["fr", "en"]
+    assert foreign_title("GTA 6 oynadım! Bu çok değil mi?", langs)
+    assert foreign_title("ГТА 6 трейлер", langs)
+    assert foreign_title("GTA 6 nuevo tráiler: jugando con los amigos", langs)
+    assert not foreign_title("GTA 6 : la nouvelle bande annonce est folle", langs)
+    assert not foreign_title("GTA 6 trailer 3 breakdown - everything you missed", langs)
+    assert not foreign_title("GTA 6", langs)
+    assert not foreign_title("GTA 6 oynadım bu çok", [])
+
+
+def test_pick_trending_skips_foreign():
+    from openclip.automation import pick_trending
+    vids = [{"id": "a" * 11, "title": "GTA 6 oynadım bu çok iyi", "duration": 600, "views": 90000},
+            {"id": "b" * 11, "title": "GTA 6 everything you missed", "duration": 600, "views": 50000}]
+    got = pick_trending(vids, set(), 1000, 90, 5, ["fr", "en"])
+    assert [v["id"] for v in got] == ["b" * 11]
+    assert len(pick_trending(vids, set(), 1000, 90, 5, [])) == 2

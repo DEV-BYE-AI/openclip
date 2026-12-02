@@ -286,6 +286,41 @@ def title_language(title: str) -> str:
     return "fr" if fr > en else "en"
 
 
+# lettres et mots typiques d'autres langues (dans un titre de vidéo)
+_FOREIGN_CHARS = {
+    "tr": "ğşı", "es": "ñ¿¡", "pt": "ãõ", "de": "ßä", "pl": "łąęśźż", "ro": "țș",
+}
+_FOREIGN_WORDS = {
+    "tr": {"bir", "ve", "bu", "çok", "ile", "için", "oldu", "değil", "nasıl", "neden", "oynadım", "geldi"},
+    "es": {"el", "los", "las", "del", "por", "con", "una", "para", "cómo", "nuevo", "jugando"},
+    "pt": {"o", "os", "não", "uma", "com", "para", "você", "jogando", "novo", "muito"},
+    "de": {"der", "das", "und", "ist", "nicht", "mit", "ich", "auf", "neue"},
+    "it": {"gli", "della", "che", "per", "sono", "nuovo"},
+}
+_SCRIPTS = re.compile(r"[\u0400-\u04FF\u0600-\u06FF\u0900-\u097F\u0E00-\u0E7F\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]")
+
+
+def foreign_title(title: str, languages: list[str]) -> bool:
+    """Le titre est-il clairement dans une langue qui n'est pas dans `languages` ?
+    Prudent : en cas de doute, on répond non (la langue parlée est vérifiée au montage)."""
+    if not title or not languages:
+        return False
+    langs = {l.lower()[:2] for l in languages}
+    if _SCRIPTS.search(title):  # cyrillique, arabe, hindi, thaï, japonais, chinois, coréen
+        return True
+    low = title.lower()
+    toks = set(_tokens(title))
+    for lang, chars in _FOREIGN_CHARS.items():  # lettres qui n'existent pas en français/anglais
+        if lang not in langs and any(c in low for c in chars):
+            return True
+    if title_language(title) in langs:
+        return False
+    for lang, words in _FOREIGN_WORDS.items():
+        if lang not in langs and len(toks & words) >= 2:
+            return True
+    return False
+
+
 def hook_strength(text: str) -> float:
     t = text.strip()
     score = sum(w for rx, w in HOOK_RE if rx.search(t))

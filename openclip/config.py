@@ -34,6 +34,8 @@ class ClipSettings:
     jump_cuts: bool = True  # supprime les blancs > 0,6 s
     progress_bar: bool = True
     language: str | None = None  # None = détection auto
+    # mode auto : langues parlées acceptées (vide = toutes) ; une vidéo dans une autre langue est ignorée
+    allowed_languages: tuple[str, ...] = ()
     width: int = 1080
     height: int = 1920
 

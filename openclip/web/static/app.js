@@ -667,6 +667,8 @@ async function renderAuto() {
       <div><div class="opt-label">Durée des clips</div>${chips("preset", Object.keys(PRESET_INFO).map((k) => [k, PRESET_INFO[k][0], PRESET_INFO[k][1]]), a.preset)}</div>
       <div><div class="opt-label">Cadrage</div>${chips("crop_mode", [["face", "Intelligent"], ["stream", "Caméra + jeu"], ["center", "Centré"], ["blur", "Fond flou"]], a.crop_mode)}</div>
       <div><div class="opt-label">Style des sous-titres</div>${chips("caption_style", Object.entries(META.styles).map(([k, l]) => [k, l.split(" — ")[0]]), a.caption_style)}</div>
+      <div><div class="opt-label">Langue des vidéos</div>${chips("languages", [["fr,en", "Français + anglais"], ["fr", "Français"], ["en", "Anglais"], ["", "Toutes"]], (a.languages || []).join(","))}
+        <div class="tip">Les vidéos trouvées dans une autre langue sont ignorées (sinon titres et hashtags incompréhensibles pour ton public).</div></div>
       <div><div class="opt-label">Vidéos sources max</div>${chips("max_video_minutes", [[30, "30 min"], [60, "1 h"], [90, "1 h 30"], [180, "3 h"]], a.max_video_minutes)}</div>
       <div class="opt-wide"><div class="opt-label">Publier sur</div>
         <div class="switches">
@@ -740,7 +742,9 @@ async function renderAuto() {
   view.querySelectorAll(".options [data-group]").forEach((g) => g.addEventListener("click", (e) => {
     const b = e.target.closest("[data-v]"); if (!b) return;
     const num = ["clips_per_video", "min_score", "max_video_minutes", "search_min_views", "max_new_videos_per_day", "live_chunk_minutes", "publish_every_minutes", "tiktok_daily_max"].includes(g.dataset.group);
-    const val = g.dataset.group === "active_hours" ? b.dataset.v.split(",").map(Number) : num ? Number(b.dataset.v) : b.dataset.v;
+    const val = g.dataset.group === "active_hours" ? b.dataset.v.split(",").map(Number)
+      : g.dataset.group === "languages" ? b.dataset.v.split(",").filter(Boolean)
+      : num ? Number(b.dataset.v) : b.dataset.v;
     save({ [g.dataset.group]: val });
   }));
   view.querySelectorAll("[data-target]").forEach((c) => (c.onchange = () => save({ targets: [...view.querySelectorAll("[data-target]:checked")].map((x) => x.dataset.target) })));

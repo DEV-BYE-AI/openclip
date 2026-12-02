@@ -47,7 +47,8 @@ DEFAULTS = {
     "publish_every_minutes": 0,   # 0 = aux heures fixes (slots) ; 60 = une publication par heure
     "active_hours": [9, 23],      # publication à intervalle seulement entre ces heures (heure locale)
     "live_priority": True,        # les clips des lives passent devant le reste de la file
-    "tiktok_daily_max": 12,       # TikTok refuse au-delà de 15 publications par 24 h et par compte
+    "tiktok_daily_max": 12,
+    "languages": ["fr", "en"],    # langues parlées acceptées pour les vidéos trouvées ([] = toutes)       # TikTok refuse au-delà de 15 publications par 24 h et par compte
     # campagne de clipping (Content Rewards, Whop…) : texte imposé ajouté à chaque légende
     "campaign_name": "",
     "campaign_url": "",
@@ -325,11 +326,17 @@ def remove_search(query: str) -> None:
         _write(_files()[0], data)
 
 
-def pick_trending(videos: list[dict], seen: set, min_views: int, max_minutes: float, count: int) -> list[dict]:
-    """Les vidéos les plus vues, pas encore traitées, de 2 min à `max_minutes`."""
+def pick_trending(videos: list[dict], seen: set, min_views: int, max_minutes: float, count: int,
+                  languages: list[str] | None = None) -> list[dict]:
+    """Les vidéos les plus vues, pas encore traitées, de 2 min à `max_minutes`.
+
+    Avec `languages`, les titres visiblement dans une autre langue (turc, arabe, russe…)
+    sont écartés tout de suite ; la langue parlée est revérifiée au montage."""
+    from .analyzer import foreign_title
     # durée inconnue = souvent un live en cours : on l'écarte
     ok = [v for v in videos if v["id"] not in seen and v["views"] >= min_views and not v.get("live")
-          and v["duration"] and 120 <= v["duration"] <= max_minutes * 60]
+          and v["duration"] and 120 <= v["duration"] <= max_minutes * 60
+          and not (languages and foreign_title(v["title"], languages))]
     return sorted(ok, key=lambda v: -v["views"])[:count]
 
 
@@ -514,6 +521,7 @@ class Scheduler:
             "num_clips": cfg["clips_per_video"], "preset": cfg["preset"],
             "caption_style": cfg["caption_style"], "crop_mode": cfg["crop_mode"],
             "max_video_minutes": cfg["max_video_minutes"],
+            "allowed_languages": list(cfg.get("languages") or []),
         }, lambda project_dir, ms=cfg["min_score"], pid=current_profile(): project_dir and _enqueue_for(pid, project_dir, ms))
 
     def check_searches(self, cfg: dict | None = None) -> int:
@@ -534,7 +542,8 @@ class Scheduler:
             for ch in cfg["channels"]:
                 seen |= set(ch.get("seen", []))
             for video in pick_trending(videos, seen, int(cfg["search_min_views"]),
-                                       float(cfg["max_video_minutes"]), min(budget, 2)):
+                                       float(cfg["max_video_minutes"]), min(budget, 2),
+                                       cfg.get("languages")):
                 self._remember_search(item["query"], video["id"])
                 self._submit(video["url"], cfg)
                 found += 1
