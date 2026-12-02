@@ -677,7 +677,8 @@ async function renderAuto() {
           <label class="switch"><input type="checkbox" data-target="youtube" ${a.targets.includes("youtube") ? "checked" : ""}> YouTube Shorts</label>
         </div></div>
       <div class="opt-wide"><div class="opt-label">Rythme de publication</div>
-        ${chips("publish_every_minutes", [[0, "Heures fixes"], [60, "Toutes les heures"], [120, "Toutes les 2 h"], [180, "Toutes les 3 h"]], a.publish_every_minutes || 0)}
+        ${chips("publish_every_minutes", [[-1, "Au maximum", "quota TikTok"], [0, "Heures fixes"], [60, "Toutes les heures"], [120, "Toutes les 2 h"], [180, "Toutes les 3 h"]], a.publish_every_minutes || 0)}
+        ${a.publish_every_minutes < 0 ? `<div class="tip">≈ ${(a.tiktok_daily_max || 12)} clips par jour, un toutes les ${Math.max(30, Math.floor(((a.active_hours || [9, 23])[1] - (a.active_hours || [9, 23])[0]) * 60 / (a.tiktok_daily_max || 12)))} min. Il faut assez de clips en file : 5 clips par vidéo et 8 vidéos par jour.</div>` : ""}
         ${a.publish_every_minutes ? `<div class="opt-label" style="margin-top:12px">Entre</div>${chips("active_hours", [["8,23", "8 h – 23 h"], ["9,24", "9 h – minuit"], ["0,24", "24 h/24"]], (a.active_hours || [9, 23]).join(","))}
           <div class="tip">${a.active_hours && a.active_hours[0] === 0 ? "⚠️ 24 publications par jour par compte : TikTok peut y voir du spam et réduire la portée." : "Une publication par créneau : le meilleur clip en attente (les clips de live passent en premier)."}</div>` : ""}
         <div class="opt-label" style="margin-top:12px">TikTok : maximum par jour</div>

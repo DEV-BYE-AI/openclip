@@ -44,7 +44,7 @@ DEFAULTS = {
     "upload_post_user": "",       # profil Upload-Post de ce compte (si publication via Upload-Post)
     "lives": [],                  # chaînes dont on clippe les lives : [{url, name, added_at}]
     "live_chunk_minutes": 30,     # durée des morceaux enregistrés pendant un live
-    "publish_every_minutes": 0,   # 0 = aux heures fixes (slots) ; 60 = une publication par heure
+    "publish_every_minutes": 0,   # 0 = heures fixes ; 60 = toutes les heures ; -1 = au maximum (quota TikTok)
     "active_hours": [9, 23],      # publication à intervalle seulement entre ces heures (heure locale)
     "live_priority": True,        # les clips des lives passent devant le reste de la file
     "tiktok_daily_max": 12,
@@ -411,6 +411,15 @@ def remove_from_queue(project: str, clip: int) -> None:
 
 # --------------------------------------------------------------------------- planification
 
+def auto_interval(cfg: dict) -> int:
+    """Minutes entre deux publications pour atteindre le maximum TikTok du jour pendant les heures
+    actives (ex. 12 par jour entre 9 h et 23 h -> toutes les 70 min). Jamais moins de 30 min."""
+    start, end = (cfg.get("active_hours") or [0, 24])[:2]
+    window = max(1, (end - start)) * 60
+    per_day = max(1, int(cfg.get("tiktok_daily_max", 12)))
+    return max(30, window // per_day)
+
+
 def due_slot(now: datetime, slots: list[str], last_run: str | None) -> str | None:
     """Renvoie l'identifiant « AAAA-MM-JJ HH:MM » du créneau à exécuter maintenant, s'il y en a un.
 
@@ -483,6 +492,8 @@ class Scheduler:
         when = now or datetime.now(ZoneInfo(cfg["timezone"]))
         path = _state_file()
         every = int(cfg.get("publish_every_minutes") or 0)
+        if every < 0:  # « au maximum » : le quota TikTok du jour réparti sur les heures actives
+            every = auto_interval(cfg)
         if every > 0:
             start, end = (cfg.get("active_hours") or [0, 24])[:2]
             last = float(_read(path, {}).get("last_publish_at", 0))

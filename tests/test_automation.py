@@ -184,3 +184,9 @@ def test_tiktok_daily_cap(home):
     for _ in range(3):
         sch.publish_next()
     assert sent.count("tiktok") == 2 and sent.count("youtube") == 3
+
+
+def test_auto_interval_reaches_tiktok_max():
+    from openclip.automation import auto_interval
+    assert auto_interval({"active_hours": [9, 23], "tiktok_daily_max": 12}) == 70
+    assert auto_interval({"active_hours": [0, 24], "tiktok_daily_max": 100}) == 30
